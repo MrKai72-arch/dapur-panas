@@ -53,8 +53,8 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
 
   return (
     <main className="mx-auto max-w-md p-4">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-xl font-bold">Dapur Panas · Admin</h1>
+      <div className="mb-4 flex items-center justify-between gap-3">
+      <h1 className="text-lg font-bold">Dapur Panas · Admin</h1>
         <button onClick={logout} className="rounded-lg border px-3 py-1 text-sm">
           Log keluar
         </button>
