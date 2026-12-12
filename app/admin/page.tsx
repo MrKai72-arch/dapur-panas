@@ -5,7 +5,7 @@ const tasks = [
   { label: "Urus sesi order", href: "/admin/sesi" },
   { label: "Senarai masak", href: "/admin/masak" },
   { label: "Senarai order", href: "/admin/orders" },
-  { label: "Urus menu", href: null },
+  { label: "Urus menu", href: "/admin/menu" },
 ];
 
 export default function AdminHome() {

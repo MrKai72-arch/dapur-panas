@@ -233,16 +233,26 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
               key={it.session_item_id}
               className="flex items-center justify-between rounded-xl border p-4"
             >
-              <div className="pr-3">
-                <p className="text-lg font-semibold">{it.name}</p>
-                {it.description && (
-                  <p className="text-sm text-gray-500">{it.description}</p>
+              <div className="flex items-center gap-3 pr-3">
+                {it.image_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={it.image_url}
+                    alt={it.name}
+                    className="h-16 w-16 shrink-0 rounded-lg object-cover"
+                  />
                 )}
-                <p className="mt-1 font-medium">RM {Number(it.price).toFixed(2)}</p>
-                {it.remaining !== null && !soldOut && it.remaining <= 5 && (
-                  <p className="text-sm text-orange-600">Tinggal {it.remaining} sahaja</p>
-                )}
-                {soldOut && <p className="text-sm text-red-600">Habis</p>}
+                <div>
+                  <p className="text-lg font-semibold">{it.name}</p>
+                  {it.description && (
+                    <p className="text-sm text-gray-500">{it.description}</p>
+                  )}
+                  <p className="mt-1 font-medium">RM {Number(it.price).toFixed(2)}</p>
+                  {it.remaining !== null && !soldOut && it.remaining <= 5 && (
+                    <p className="text-sm text-orange-600">Tinggal {it.remaining} sahaja</p>
+                  )}
+                  {soldOut && <p className="text-sm text-red-600">Habis</p>}
+                </div>
               </div>
 
               {!soldOut && (
