@@ -3,8 +3,8 @@ import AdminGuard from "./AdminGuard";
 
 const tasks = [
   { label: "Urus sesi order", href: "/admin/sesi" },
-  { label: "Senarai masak", href: null },
-  { label: "Senarai order", href: null },
+  { label: "Senarai masak", href: "/admin/masak" },
+  { label: "Senarai order", href: "/admin/orders" },
   { label: "Urus menu", href: null },
 ];
 
