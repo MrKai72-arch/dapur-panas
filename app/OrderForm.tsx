@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { placeOrder } from "./actions";
+import OrderDone from "./OrderDone";
 
 export type MenuItem = {
   session_id: string;
@@ -32,7 +33,12 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
   const [payment, setPayment] = useState<"duitnow" | "cash">("duitnow");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ orderNo: string; total: number } | null>(null);
+  const [result, setResult] = useState<{
+    orderId: string;
+    orderNo: string;
+    total: number;
+    summary: string;
+  } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const first = items[0];
@@ -70,6 +76,11 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
       .filter((it) => (qty[it.session_item_id] ?? 0) > 0)
       .map((it) => ({ session_item_id: it.session_item_id, qty: qty[it.session_item_id] }));
 
+    const summary = items
+      .filter((it) => (qty[it.session_item_id] ?? 0) > 0)
+      .map((it) => `- ${qty[it.session_item_id]}x ${it.name}`)
+      .join("\n");
+
     startTransition(async () => {
       const res = await placeOrder({
         sessionId: first.session_id,
@@ -82,7 +93,12 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
         items: lines,
       });
       if (res.ok) {
-        setResult({ orderNo: res.orderNo, total: res.total });
+        setResult({
+          orderId: res.orderId,
+          orderNo: res.orderNo,
+          total: res.total,
+          summary,
+        });
         setStep("done");
       } else {
         setError(res.message);
@@ -93,25 +109,14 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
   // ---------- Skrin 3: berjaya ----------
   if (step === "done" && result) {
     return (
-      <div className="mt-6 rounded-xl border p-6 text-center">
-        <p className="text-4xl">✅</p>
-        <h2 className="mt-2 text-xl font-bold">Order diterima!</h2>
-        <p className="mt-4 text-sm text-gray-400">Nombor order</p>
-        <p className="text-4xl font-bold">{result.orderNo}</p>
-        <p className="mt-4 text-sm text-gray-400">Jumlah</p>
-        <p className="text-2xl font-semibold">RM {result.total.toFixed(2)}</p>
-        <p className="mt-4 text-sm text-gray-400">
-          {payment === "cash"
-            ? "Bayaran tunai semasa ambil."
-            : "Bayaran DuitNow: kami akan tambah QR dan muat naik resit di langkah seterusnya."}
-        </p>
-        <button
-          onClick={() => window.location.reload()}
-          className="mt-6 rounded-xl border px-6 py-3"
-        >
-          Order lagi
-        </button>
-      </div>
+      <OrderDone
+        orderId={result.orderId}
+        orderNo={result.orderNo}
+        total={result.total}
+        payment={payment}
+        name={name.trim()}
+        summary={result.summary}
+      />
     );
   }
 
@@ -192,7 +197,9 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
           <div className="mx-auto flex max-w-md items-center justify-between">
             <div>
               <p className="text-sm text-gray-400">
-                {deliveryFee > 0 ? `termasuk caj hantar RM ${deliveryFee.toFixed(2)}` : `${count} item`}
+                {deliveryFee > 0
+                  ? `termasuk caj hantar RM ${deliveryFee.toFixed(2)}`
+                  : `${count} item`}
               </p>
               <p className="text-xl font-bold">RM {grandTotal.toFixed(2)}</p>
             </div>
