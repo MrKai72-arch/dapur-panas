@@ -43,17 +43,20 @@ export function SessionSelect({
   onChange: (id: string) => void;
 }) {
   return (
-    <select
-      className="w-full rounded-lg border bg-neutral-900 p-3 text-base text-white"
-      value={selected}
-      onChange={(e) => onChange(e.target.value)}
-    >
-      {sessions.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.title}
-          {s.status === "open" ? " (dibuka)" : ""}
-        </option>
-      ))}
-    </select>
+    <div className="relative">
+      <select
+        className="w-full appearance-none rounded-full border border-ink/10 bg-white py-3.5 pr-10 pl-5 text-base font-semibold shadow-sm outline-none focus:border-brand"
+        value={selected}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {sessions.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.title}
+            {s.status === "open" ? " (dibuka)" : ""}
+          </option>
+        ))}
+      </select>
+      <span className="pointer-events-none absolute top-1/2 right-5 -translate-y-1/2 text-ink/40">▾</span>
+    </div>
   );
 }

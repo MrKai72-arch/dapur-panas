@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { SessionSelect, useSessions } from "../SessionSelect";
+import { PageTitle, Msg, btnGhost } from "../ui";
 
 type Row = { name: string; total_qty: number };
 
@@ -48,45 +48,57 @@ export default function CookingList() {
   const totalQty = rows.reduce((a, r) => a + Number(r.total_qty), 0);
 
   return (
-    <div className="space-y-5 pb-10">
-      <Link href="/admin" className="text-sm text-gray-400">
-        ← Kembali
-      </Link>
-      <h2 className="text-lg font-semibold">Senarai masak</h2>
+    <div className="space-y-5">
+      <PageTitle title="Senarai masak" sub="Auto kemas kini setiap 30 saat" />
 
       {loaded && sessions.length === 0 && (
-        <p className="text-gray-400">Belum ada sesi order.</p>
+        <p className="rounded-3xl bg-white p-6 text-center text-ink/50 shadow-sm">
+          Belum ada sesi order.
+        </p>
       )}
 
       {sessions.length > 0 && (
         <SessionSelect sessions={sessions} selected={selected} onChange={setSelected} />
       )}
 
-      {error && <p className="text-red-500">{error}</p>}
+      <Msg text={error} />
 
       {sessions.length > 0 && (
         <>
-          <p className="text-sm text-gray-400">
-            {orderCount} order · {totalQty} bungkus · dikemas kini {updated}
-          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-3xl bg-brand p-4 text-white shadow-md shadow-brand/30">
+              <p className="text-sm text-white/80">Jumlah bungkus</p>
+              <p className="text-4xl font-bold">{totalQty}</p>
+            </div>
+            <div className="rounded-3xl bg-white p-4 shadow-sm">
+              <p className="text-sm text-ink/50">Order</p>
+              <p className="text-4xl font-bold">{orderCount}</p>
+            </div>
+          </div>
+
+          {rows.length === 0 && (
+            <p className="rounded-3xl bg-white p-6 text-center text-ink/50 shadow-sm">
+              Belum ada order untuk sesi ini.
+            </p>
+          )}
 
           <ul className="space-y-3">
             {rows.map((r) => (
               <li
                 key={r.name}
-                className="flex items-center justify-between rounded-xl border p-4"
+                className="flex items-center justify-between gap-3 rounded-3xl bg-white p-4 pl-5 shadow-sm"
               >
-                <span className="text-lg font-medium">{r.name}</span>
-                <span className="text-4xl font-bold">{Number(r.total_qty)}</span>
+                <span className="font-display text-xl font-bold">{r.name}</span>
+                <span className="grid h-16 min-w-16 place-items-center rounded-2xl bg-brand-soft px-3 text-4xl font-bold text-brand-dark">
+                  {Number(r.total_qty)}
+                </span>
               </li>
             ))}
           </ul>
 
-          <button
-            onClick={() => load(selected)}
-            className="w-full rounded-xl border px-4 py-3"
-          >
-            Kemas kini sekarang
+          <p className="text-center text-xs text-ink/40">Dikemas kini {updated}</p>
+          <button onClick={() => load(selected)} className={btnGhost}>
+            ↻ Kemas kini sekarang
           </button>
         </>
       )}

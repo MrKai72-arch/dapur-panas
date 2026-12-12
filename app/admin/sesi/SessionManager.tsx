@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { PageTitle, Label, Pill, Msg, input, card, btnPrimary } from "../ui";
 
 type Menu = { id: string; name: string; price: number };
 type Session = {
@@ -14,9 +14,6 @@ type Session = {
   delivery_fee: number;
 };
 type Pick = { checked: boolean; price: string; max: string };
-
-const input =
-  "w-full rounded-lg border bg-transparent p-3 text-base outline-none focus:border-green-500";
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleString("ms-MY", {
@@ -154,38 +151,40 @@ export default function SessionManager() {
   }
 
   return (
-    <div className="space-y-8 pb-10">
-      <Link href="/admin" className="text-sm text-gray-400">
-        ← Kembali
-      </Link>
-
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">Sesi terkini</h2>
-        {sessions.length === 0 && <p className="text-gray-400">Belum ada sesi.</p>}
+    <div className="space-y-8">
+      <section className="space-y-4">
+        <PageTitle title="Sesi order" sub="Hanya satu sesi boleh dibuka pada satu masa" />
+        {sessions.length === 0 && (
+          <p className="rounded-3xl bg-white p-6 text-center text-ink/50 shadow-sm">
+            Belum ada sesi.
+          </p>
+        )}
         <ul className="space-y-3">
           {sessions.map((s) => {
             const expired = new Date(s.closes_at) < new Date();
+            const live = s.status === "open" && !expired;
             return (
-              <li key={s.id} className="rounded-xl border p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-semibold">{s.title}</p>
-                    <p className="text-sm text-gray-400">Tutup {fmt(s.closes_at)}</p>
-                    <p className="mt-1 text-sm">
-                      {s.status === "open" && !expired && (
-                        <span className="text-green-500">● Dibuka</span>
-                      )}
-                      {s.status === "open" && expired && (
-                        <span className="text-orange-500">● Tamat masa</span>
-                      )}
-                      {s.status === "closed" && (
-                        <span className="text-gray-400">● Ditutup</span>
-                      )}
-                    </p>
+              <li
+                key={s.id}
+                className={`rounded-3xl bg-white p-4 shadow-sm ${live ? "ring-2 ring-green-400" : ""}`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="mb-1">
+                      {live && <Pill tone="green">● Dibuka</Pill>}
+                      {s.status === "open" && expired && <Pill tone="amber">Tamat masa</Pill>}
+                      {s.status === "closed" && <Pill tone="gray">Ditutup</Pill>}
+                    </div>
+                    <p className="truncate font-semibold">{s.title}</p>
+                    <p className="text-xs text-ink/50">Tutup {fmt(s.closes_at)}</p>
                   </div>
                   <button
                     onClick={() => toggle(s)}
-                    className="shrink-0 rounded-lg border px-3 py-2 text-sm"
+                    className={`shrink-0 rounded-full px-5 py-2.5 text-sm font-semibold transition active:scale-95 ${
+                      s.status === "open"
+                        ? "border border-ink/10 bg-white text-ink/70"
+                        : "bg-brand text-white shadow-md shadow-brand/30"
+                    }`}
                   >
                     {s.status === "open" ? "Tutup" : "Buka"}
                   </button>
@@ -196,108 +195,117 @@ export default function SessionManager() {
         </ul>
       </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">Cipta sesi baru</h2>
-        <form onSubmit={create} className="space-y-3">
-          <input
-            className={input}
-            placeholder="Tajuk, contoh: Sarapan Sabtu 20 Dis"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <label className="block text-sm text-gray-400">
-            Tarikh makanan
-            <input
-              type="date"
-              className={input + " mt-1"}
-              value={orderDate}
-              onChange={(e) => setOrderDate(e.target.value)}
-            />
-          </label>
-          <label className="block text-sm text-gray-400">
-            Order tutup pada (waktu Malaysia)
-            <input
-              type="datetime-local"
-              className={input + " mt-1"}
-              value={closesAt}
-              onChange={(e) => setClosesAt(e.target.value)}
-            />
-          </label>
-          <label className="block text-sm text-gray-400">
-            Caj hantar (RM)
-            <input
-              type="number"
-              step="0.5"
-              min="0"
-              className={input + " mt-1"}
-              value={deliveryFee}
-              onChange={(e) => setDeliveryFee(e.target.value)}
-            />
-          </label>
-
-          <p className="pt-2 font-medium">Menu untuk sesi ini</p>
-          <div className="space-y-2">
-            {menu.map((m) => {
-              const p = picks[m.id];
-              if (!p) return null;
-              return (
-                <div key={m.id} className="rounded-xl border p-3">
-                  <label className="flex items-center gap-3">
-                    <input
-                      type="checkbox"
-                      className="h-5 w-5"
-                      checked={p.checked}
-                      onChange={(e) => setPick(m.id, { checked: e.target.checked })}
-                    />
-                    <span className="font-medium">{m.name}</span>
-                  </label>
-                  {p.checked && (
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <label className="text-xs text-gray-400">
-                        Harga (RM)
-                        <input
-                          type="number"
-                          step="0.5"
-                          min="0"
-                          className={input + " mt-1"}
-                          value={p.price}
-                          onChange={(e) => setPick(m.id, { price: e.target.value })}
-                        />
-                      </label>
-                      <label className="text-xs text-gray-400">
-                        Had (kosong = tiada)
-                        <input
-                          type="number"
-                          min="1"
-                          className={input + " mt-1"}
-                          value={p.max}
-                          onChange={(e) => setPick(m.id, { max: e.target.value })}
-                        />
-                      </label>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+      <section className="space-y-4">
+        <PageTitle title="Cipta sesi baru" />
+        <form onSubmit={create} className="space-y-5">
+          <div className={`${card} space-y-4`}>
+            <label className="block">
+              <Label>Tajuk sesi</Label>
+              <input
+                className={input}
+                placeholder="Contoh: Sarapan Sabtu 20 Dis"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              <Label>Tarikh makanan</Label>
+              <input
+                type="date"
+                className={input}
+                value={orderDate}
+                onChange={(e) => setOrderDate(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              <Label>Order tutup pada (waktu Malaysia)</Label>
+              <input
+                type="datetime-local"
+                className={input}
+                value={closesAt}
+                onChange={(e) => setClosesAt(e.target.value)}
+              />
+            </label>
+            <label className="block">
+              <Label>Caj hantar (RM)</Label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                className={input}
+                value={deliveryFee}
+                onChange={(e) => setDeliveryFee(e.target.value)}
+              />
+            </label>
           </div>
 
-          <label className="flex items-center gap-3 pt-2">
+          <div>
+            <Label>Menu untuk sesi ini</Label>
+            <div className="space-y-2">
+              {menu.map((m) => {
+                const p = picks[m.id];
+                if (!p) return null;
+                return (
+                  <div
+                    key={m.id}
+                    className={`rounded-3xl border-2 p-4 transition ${
+                      p.checked ? "border-brand bg-brand-soft/60" : "border-transparent bg-white shadow-sm"
+                    }`}
+                  >
+                    <label className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        className="h-5 w-5 accent-brand"
+                        checked={p.checked}
+                        onChange={(e) => setPick(m.id, { checked: e.target.checked })}
+                      />
+                      <span className="flex-1 font-semibold">{m.name}</span>
+                      <span className="text-sm text-ink/50">RM {Number(m.price).toFixed(2)}</span>
+                    </label>
+                    {p.checked && (
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <label className="text-xs font-semibold text-ink/60">
+                          Harga (RM)
+                          <input
+                            type="number"
+                            step="0.5"
+                            min="0"
+                            className={input + " mt-1"}
+                            value={p.price}
+                            onChange={(e) => setPick(m.id, { price: e.target.value })}
+                          />
+                        </label>
+                        <label className="text-xs font-semibold text-ink/60">
+                          Had (kosong = tiada)
+                          <input
+                            type="number"
+                            min="1"
+                            className={input + " mt-1"}
+                            value={p.max}
+                            onChange={(e) => setPick(m.id, { max: e.target.value })}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-sm">
             <input
               type="checkbox"
-              className="h-5 w-5"
+              className="h-5 w-5 accent-brand"
               checked={openNow}
               onChange={(e) => setOpenNow(e.target.checked)}
             />
-            <span>Buka terus selepas cipta (sesi lain akan ditutup)</span>
+            <span className="text-sm">Buka terus selepas cipta (sesi lain akan ditutup)</span>
           </label>
 
-          {msg && <p className={msg.startsWith("✅") ? "text-green-500" : "text-red-500"}>{msg}</p>}
+          <Msg text={msg} />
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-green-600 px-6 py-3 font-semibold text-white disabled:opacity-40"
-          >
+          <button type="submit" disabled={busy} className={btnPrimary}>
             {busy ? "Sila tunggu..." : "Cipta sesi"}
           </button>
         </form>

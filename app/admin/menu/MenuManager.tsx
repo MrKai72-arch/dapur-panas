@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { supabase } from "@/lib/supabase";
+import { PageTitle, Label, Pill, Msg, input, card, btnPrimary, btnGhost } from "../ui";
 
 type Item = {
   id: string;
@@ -23,9 +23,6 @@ type Form = {
 
 const emptyForm: Form = { id: "", name: "", description: "", price: "", image_url: "" };
 
-const input =
-  "w-full rounded-lg border bg-transparent p-3 text-base outline-none focus:border-green-500";
-
 export default function MenuManager() {
   const [items, setItems] = useState<Item[]>([]);
   const [form, setForm] = useState<Form>(emptyForm);
@@ -35,10 +32,7 @@ export default function MenuManager() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("menu_items")
-      .select("*")
-      .order("name");
+    const { data, error } = await supabase.from("menu_items").select("*").order("name");
     if (error) {
       setMsg("Gagal memuatkan: " + error.message);
       return;
@@ -124,128 +118,135 @@ export default function MenuManager() {
     load();
   }
 
+  const preview = file ? URL.createObjectURL(file) : form.image_url;
+
   return (
-    <div className="space-y-8 pb-10">
-      <Link href="/admin" className="text-sm text-gray-400">
-        ← Kembali
-      </Link>
+    <div className="space-y-8">
+      <section className="space-y-4">
+        <PageTitle
+          title={form.id ? "Edit menu" : "Tambah menu baru"}
+          sub={form.id ? `Sedang edit: ${form.name}` : undefined}
+        />
+        <form onSubmit={save} className="space-y-4">
+          <div className={`${card} space-y-4`}>
+            <label className="flex cursor-pointer items-center gap-4">
+              {preview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={preview}
+                  alt="Gambar menu"
+                  className="h-24 w-24 shrink-0 rounded-full object-cover shadow-md"
+                />
+              ) : (
+                <div className="grid h-24 w-24 shrink-0 place-items-center rounded-full border-2 border-dashed border-brand/40 bg-brand-soft/50 text-3xl">
+                  📷
+                </div>
+              )}
+              <div>
+                <p className="font-semibold text-brand-dark">
+                  {preview ? "Tukar gambar" : "Pilih gambar"}
+                </p>
+                <p className="text-xs text-ink/50">Pilihan · PNG/JPG, maks 5 MB</p>
+              </div>
+              <input
+                key={fileKey}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </label>
 
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">
-          {form.id ? "Edit menu" : "Tambah menu baru"}
-        </h2>
-        <form onSubmit={save} className="space-y-3">
-          <input
-            className={input}
-            placeholder="Nama menu, contoh: Nasi Lemak Ayam"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-          <textarea
-            className={input}
-            rows={2}
-            placeholder="Penerangan ringkas (pilihan)"
-            value={form.description}
-            onChange={(e) => setForm({ ...form, description: e.target.value })}
-          />
-          <label className="block text-sm text-gray-400">
-            Harga (RM)
-            <input
-              type="number"
-              step="0.5"
-              min="0"
-              className={input + " mt-1"}
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
-            />
-          </label>
-
-          {form.image_url && !file && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={form.image_url}
-              alt="Gambar semasa"
-              className="h-28 w-28 rounded-lg object-cover"
-            />
-          )}
-
-          <label className="block cursor-pointer rounded-xl border border-dashed p-4 text-center">
-            {file
-              ? `📎 ${file.name}`
-              : form.image_url
-              ? "Tukar gambar"
-              : "📷 Pilih gambar (pilihan)"}
-            <input
-              key={fileKey}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="hidden"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </label>
-
-          {msg && (
-            <p className={msg.startsWith("✅") ? "text-green-500" : "text-red-500"}>{msg}</p>
-          )}
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className="col-span-2 rounded-xl bg-green-600 px-6 py-3 font-semibold text-white disabled:opacity-40"
-            >
-              {busy ? "Sila tunggu..." : form.id ? "Simpan perubahan" : "Tambah menu"}
-            </button>
-            {form.id && (
-              <button
-                type="button"
-                onClick={reset}
-                className="col-span-2 rounded-xl border px-6 py-3"
-              >
-                Batal edit
-              </button>
-            )}
+            <label className="block">
+              <Label>Nama menu</Label>
+              <input
+                className={input}
+                placeholder="Contoh: Nasi Lemak Ayam"
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <Label>Penerangan (pilihan)</Label>
+              <textarea
+                className={input}
+                rows={2}
+                placeholder="Contoh: dengan sambal, telur & timun"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <Label>Harga (RM)</Label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                className={input}
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+              />
+            </label>
           </div>
+
+          <Msg text={msg} />
+
+          <button type="submit" disabled={busy} className={btnPrimary}>
+            {busy ? "Sila tunggu..." : form.id ? "Simpan perubahan" : "Tambah menu"}
+          </button>
+          {form.id && (
+            <button type="button" onClick={reset} className={btnGhost}>
+              Batal edit
+            </button>
+          )}
         </form>
       </section>
 
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">Semua menu</h2>
-        {items.length === 0 && <p className="text-gray-400">Belum ada menu.</p>}
+      <section className="space-y-4">
+        <PageTitle title="Semua menu" sub={`${items.length} menu`} />
+        {items.length === 0 && (
+          <p className="rounded-3xl bg-white p-6 text-center text-ink/50 shadow-sm">Belum ada menu.</p>
+        )}
         <ul className="space-y-3">
           {items.map((it) => (
             <li
               key={it.id}
-              className={`flex gap-3 rounded-xl border p-3 ${it.is_active ? "" : "opacity-50"}`}
+              className={`flex items-center gap-3 rounded-3xl bg-white p-3 shadow-sm ${
+                it.is_active ? "" : "opacity-60"
+              }`}
             >
               {it.image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={it.image_url}
                   alt={it.name}
-                  className="h-16 w-16 shrink-0 rounded-lg object-cover"
+                  className={`h-16 w-16 shrink-0 rounded-full object-cover ${it.is_active ? "" : "grayscale"}`}
                 />
               ) : (
-                <div className="h-16 w-16 shrink-0 rounded-lg border border-dashed" />
+                <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-brand-soft text-2xl">
+                  🍽️
+                </div>
               )}
               <div className="min-w-0 flex-1">
-                <p className="font-semibold">{it.name}</p>
-                <p className="text-sm">RM {Number(it.price).toFixed(2)}</p>
-                {it.description && (
-                  <p className="truncate text-sm text-gray-500">{it.description}</p>
+                <p className="truncate font-semibold">{it.name}</p>
+                <p className="text-sm font-bold text-brand-dark">RM {Number(it.price).toFixed(2)}</p>
+                {it.description && <p className="truncate text-xs text-ink/50">{it.description}</p>}
+                {!it.is_active && (
+                  <span className="mt-1 inline-block">
+                    <Pill tone="gray">Disorok</Pill>
+                  </span>
                 )}
-                {!it.is_active && <p className="text-xs text-orange-500">Disorok</p>}
               </div>
-              <div className="flex shrink-0 flex-col gap-2">
+              <div className="flex shrink-0 flex-col gap-1.5">
                 <button
                   onClick={() => startEdit(it)}
-                  className="rounded-lg border px-3 py-1 text-sm"
+                  className="rounded-full bg-brand-soft px-4 py-1.5 text-xs font-semibold text-brand-dark"
                 >
                   Edit
                 </button>
                 <button
                   onClick={() => toggleActive(it)}
-                  className="rounded-lg border px-3 py-1 text-sm"
+                  className="rounded-full border border-ink/10 px-4 py-1.5 text-xs font-semibold text-ink/60"
                 >
                   {it.is_active ? "Sorok" : "Tunjuk"}
                 </button>
