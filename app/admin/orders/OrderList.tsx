@@ -26,7 +26,11 @@ type OrderRow = {
   }[];
 };
 
-type Filter = "semua" | "belum-bayar" | "belum-ambil";
+type Filter = "semua" | "belum-bayar" | "belum-ambil" | "hantar";
+
+function mapsLink(address: string) {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+}
 
 function waNumber(phone: string) {
   return phone.startsWith("0") ? "6" + phone : phone;
@@ -99,8 +103,15 @@ export default function OrderList() {
     setReceiptUrl(data.signedUrl);
   }
 
+  const toDeliver = orders.filter((o) => o.fulfillment === "delivery" && !o.is_collected);
   const shown = orders.filter((o) =>
-    filter === "belum-bayar" ? !o.is_paid : filter === "belum-ambil" ? !o.is_collected : true
+    filter === "belum-bayar"
+      ? !o.is_paid
+      : filter === "belum-ambil"
+      ? !o.is_collected
+      : filter === "hantar"
+      ? o.fulfillment === "delivery" && !o.is_collected
+      : true
   );
   const paidCount = orders.filter((o) => o.is_paid).length;
   const sum = orders.reduce((a, o) => a + Number(o.total), 0);
@@ -141,12 +152,13 @@ export default function OrderList() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 rounded-full bg-white p-1 text-sm shadow-sm">
+          <div className="grid grid-cols-2 gap-1 rounded-3xl bg-white p-1 text-sm shadow-sm">
             {(
               [
                 ["semua", "Semua"],
                 ["belum-bayar", "Belum bayar"],
                 ["belum-ambil", "Belum ambil"],
+                ["hantar", `🛵 Hantar (${toDeliver.length})`],
               ] as [Filter, string][]
             ).map(([key, label]) => (
               <button
@@ -161,8 +173,17 @@ export default function OrderList() {
             ))}
           </div>
 
+          {filter === "hantar" && toDeliver.length > 0 && (
+            <p className="rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-800">
+              🛵 <b>{toDeliver.length} rumah</b> perlu dihantar. Tekan <b>Tanda dah hantar</b>{" "}
+              selepas setiap penghantaran.
+            </p>
+          )}
+
           {shown.length === 0 && (
-            <p className="rounded-3xl bg-white p-6 text-center text-ink/50 shadow-sm">Tiada order.</p>
+            <p className="rounded-3xl bg-white p-6 text-center text-ink/50 shadow-sm">
+              {filter === "hantar" ? "Semua penghantaran dah selesai 🎉" : "Tiada order."}
+            </p>
           )}
 
           <ul className="space-y-3">
@@ -205,7 +226,22 @@ export default function OrderList() {
                 </div>
 
                 {o.fulfillment === "delivery" && o.address && (
-                  <p className="mt-2 text-sm text-ink/70">📍 {o.address}</p>
+                  <div className="mt-3 rounded-2xl bg-sky-50 p-3">
+                    <p className="text-sm font-semibold text-sky-900">📍 {o.address}</p>
+                    <a
+                      href={mapsLink(o.address)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-2 inline-block rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-sky-700"
+                    >
+                      🗺️ Buka di Maps
+                    </a>
+                  </div>
+                )}
+                {o.fulfillment === "delivery" && !o.is_paid && o.payment_method === "cash" && (
+                  <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+                    💵 Kutip tunai RM {Number(o.total).toFixed(2)}
+                  </p>
                 )}
                 {o.notes && (
                   <p className="mt-2 rounded-2xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -247,7 +283,13 @@ export default function OrderList() {
                       o.is_collected ? "bg-sky-500 text-white" : "border border-ink/10 text-ink/60"
                     }`}
                   >
-                    {o.is_collected ? "✓ Dah ambil" : "Tanda dah ambil"}
+                    {o.fulfillment === "delivery"
+                      ? o.is_collected
+                        ? "✓ Dah hantar"
+                        : "Tanda dah hantar"
+                      : o.is_collected
+                      ? "✓ Dah ambil"
+                      : "Tanda dah ambil"}
                   </button>
                 </div>
               </li>
