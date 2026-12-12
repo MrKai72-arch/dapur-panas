@@ -1,0 +1,22 @@
+name: Keep Supabase awake
+
+on:
+  schedule:
+    # Setiap 2 hari, 9:17 pagi waktu Malaysia (1:17 UTC)
+    - cron: "17 1 */2 * *"
+  workflow_dispatch: # membolehkan jalankan secara manual dari tab Actions
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          curl -sSf -X POST "$SUPABASE_URL/rest/v1/rpc/get_open_menu" \
+            -H "apikey: $SUPABASE_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}' > /dev/null
+          echo "Supabase dah diketuk ✅"
