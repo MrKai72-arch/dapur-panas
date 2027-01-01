@@ -10,6 +10,7 @@ type Props = {
   orderId: string;
   orderNo: string;
   total: number;
+  pointsUsed: number;
   payment: "duitnow" | "cash";
   name: string;
   summary: string;
@@ -29,7 +30,15 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-export default function OrderDone({ orderId, orderNo, total, payment, name, summary }: Props) {
+export default function OrderDone({
+  orderId,
+  orderNo,
+  total,
+  pointsUsed,
+  payment,
+  name,
+  summary,
+}: Props) {
   const [status, setStatus] = useState<"idle" | "uploading" | "done" | "error">("idle");
   const [msg, setMsg] = useState("");
 
@@ -72,7 +81,8 @@ export default function OrderDone({ orderId, orderNo, total, payment, name, summ
     `Salam, saya nak sahkan order *${orderNo}*.\n` +
     `Nama: ${name}\n` +
     `Jumlah: RM ${total.toFixed(2)}\n` +
-    `Bayaran: ${payment === "cash" ? "Tunai" : "DuitNow"}\n\n` +
+    (pointsUsed > 0 ? `Point digunakan: ${pointsUsed}\n` : "") +
+    `Bayaran: ${total === 0 ? "Tiada (tebus point)" : payment === "cash" ? "Tunai" : "DuitNow"}\n\n` +
     summary;
   const waLink = `https://wa.me/${WA}?text=${encodeURIComponent(text)}`;
 
@@ -95,9 +105,19 @@ export default function OrderDone({ orderId, orderNo, total, payment, name, summ
             <p className="mt-1 text-2xl font-bold">{rm(total)}</p>
           </div>
         </div>
+        {pointsUsed > 0 && (
+          <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
+            🎁 {pointsUsed} point digunakan
+          </p>
+        )}
       </section>
 
-      {payment === "duitnow" ? (
+      {total === 0 ? (
+        <section className="flex items-center gap-4 rounded-[2rem] bg-white p-5 shadow-sm">
+          <span className="text-3xl">🎁</span>
+          <p className="text-sm text-ink/70">Tiada bayaran diperlukan. Order ini ditebus dengan point.</p>
+        </section>
+      ) : payment === "duitnow" ? (
         <section className="rounded-[2rem] bg-white p-6 shadow-sm">
           <h3 className="font-display text-xl font-bold">Cara bayar</h3>
           <ol className="mt-4 space-y-6">

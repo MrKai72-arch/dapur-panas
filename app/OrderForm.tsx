@@ -3,18 +3,20 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { supabase } from "@/lib/supabase";
 import OrderDone from "./OrderDone";
-import { useProfile } from "./CustomerGuard";
+import { usePoints, useProfile } from "./CustomerGuard";
 
 export type MenuItem = {
   session_id: string;
   session_title: string;
   closes_at: string;
   delivery_fee: number;
+  allow_redeem: boolean;
   session_item_id: string;
   name: string;
   description: string | null;
   image_url: string | null;
   price: number;
+  points_cost: number | null;
   max_qty: number | null;
   remaining: number | null;
 };
@@ -90,10 +92,65 @@ function BottomBar({
   );
 }
 
+function Stepper({
+  value,
+  onPlus,
+  onMinus,
+  canPlus,
+  label,
+  tone = "brand",
+}: {
+  value: number;
+  onPlus: () => void;
+  onMinus: () => void;
+  canPlus: boolean;
+  label: string;
+  tone?: "brand" | "gold";
+}) {
+  const bg = tone === "gold" ? "bg-amber-400" : "bg-brand";
+  const soft = tone === "gold" ? "bg-amber-100" : "bg-brand-soft";
+  const text = tone === "gold" ? "text-amber-800" : "text-brand-dark";
+
+  if (value === 0) {
+    return (
+      <button
+        onClick={onPlus}
+        disabled={!canPlus}
+        className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${bg} text-2xl text-white shadow-md transition active:scale-90 disabled:opacity-30`}
+        aria-label={`Tambah ${label}`}
+      >
+        +
+      </button>
+    );
+  }
+  return (
+    <div className={`flex shrink-0 flex-col items-center rounded-full ${soft} p-1`}>
+      <button
+        onClick={onPlus}
+        disabled={!canPlus}
+        className={`grid h-9 w-9 place-items-center rounded-full ${bg} text-xl text-white transition active:scale-90 disabled:opacity-40`}
+        aria-label={`Tambah ${label}`}
+      >
+        +
+      </button>
+      <span className={`py-1 text-base font-bold ${text}`}>{value}</span>
+      <button
+        onClick={onMinus}
+        className={`grid h-9 w-9 place-items-center rounded-full bg-white text-xl ${text} transition active:scale-90`}
+        aria-label={`Kurang ${label}`}
+      >
+        −
+      </button>
+    </div>
+  );
+}
+
 export default function OrderForm({ items }: { items: MenuItem[] }) {
   const profile = useProfile();
+  const { points, refreshPoints } = usePoints();
   const [step, setStep] = useState<Step>("menu");
   const [qty, setQty] = useState<Record<string, number>>({});
+  const [redeem, setRedeem] = useState<Record<string, number>>({});
   // Nama & telefon diisi automatik daripada profil akaun
   const [name, setName] = useState(profile?.full_name ?? "");
   const [phone, setPhone] = useState(profile?.phone ?? "");
@@ -106,6 +163,7 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
     orderId: string;
     orderNo: string;
     total: number;
+    pointsUsed: number;
     summary: string;
   } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -125,27 +183,54 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
     minute: "2-digit",
   });
   const fee = Number(first.delivery_fee);
+  const redeemOn = first.allow_redeem && items.some((it) => it.points_cost);
 
   function go(next: Step) {
     setStep(next);
     window.scrollTo({ top: 0 });
   }
 
-  function change(id: string, delta: number, limit: number) {
+  // ---------- Kiraan ----------
+  const paidOf = (id: string) => qty[id] ?? 0;
+  const redeemOf = (id: string) => redeem[id] ?? 0;
+  const limitOf = (it: MenuItem) => Math.min(20, it.remaining ?? 20);
+
+  const subtotal = items.reduce((s, it) => s + paidOf(it.session_item_id) * Number(it.price), 0);
+  const pointsUsed = items.reduce(
+    (s, it) => s + redeemOf(it.session_item_id) * (it.points_cost ?? 0),
+    0
+  );
+  const pointsLeft = points - pointsUsed;
+  const deliveryFee = fulfillment === "delivery" ? fee : 0;
+  const grandTotal = subtotal + deliveryFee;
+  const count = items.reduce(
+    (s, it) => s + paidOf(it.session_item_id) + redeemOf(it.session_item_id),
+    0
+  );
+  const willEarn = Math.floor(subtotal);
+  const noPayment = grandTotal === 0;
+
+  function changePaid(it: MenuItem, delta: number) {
+    const id = it.session_item_id;
     setQty((prev) => {
-      const next = Math.min(limit, Math.max(0, (prev[id] ?? 0) + delta));
+      const max = limitOf(it) - redeemOf(id);
+      const next = Math.min(max, Math.max(0, (prev[id] ?? 0) + delta));
       return { ...prev, [id]: next };
     });
   }
 
-  const chosen = items.filter((it) => (qty[it.session_item_id] ?? 0) > 0);
-  const subtotal = chosen.reduce(
-    (sum, it) => sum + qty[it.session_item_id] * Number(it.price),
-    0
+  function changeRedeem(it: MenuItem, delta: number) {
+    const id = it.session_item_id;
+    setRedeem((prev) => {
+      const max = limitOf(it) - paidOf(id);
+      const next = Math.min(max, Math.max(0, (prev[id] ?? 0) + delta));
+      return { ...prev, [id]: next };
+    });
+  }
+
+  const chosen = items.filter(
+    (it) => paidOf(it.session_item_id) > 0 || redeemOf(it.session_item_id) > 0
   );
-  const deliveryFee = fulfillment === "delivery" ? fee : 0;
-  const grandTotal = subtotal + deliveryFee;
-  const count = Object.values(qty).reduce((a, b) => a + b, 0);
 
   function submit() {
     setError("");
@@ -155,12 +240,23 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
       return setError("Nombor telefon tidak sah. Contoh: 0123456789");
     if (fulfillment === "delivery" && !address.trim())
       return setError("Sila isi alamat untuk penghantaran.");
+    if (pointsLeft < 0) return setError("Point tidak mencukupi.");
 
-    const lines = chosen.map((it) => ({
-      session_item_id: it.session_item_id,
-      qty: qty[it.session_item_id],
-    }));
-    const summary = chosen.map((it) => `- ${qty[it.session_item_id]}x ${it.name}`).join("\n");
+    const lines: { session_item_id: string; qty: number; redeem?: boolean }[] = [];
+    const summaryLines: string[] = [];
+    for (const it of chosen) {
+      const p = paidOf(it.session_item_id);
+      const r = redeemOf(it.session_item_id);
+      if (p > 0) {
+        lines.push({ session_item_id: it.session_item_id, qty: p });
+        summaryLines.push(`- ${p}x ${it.name}`);
+      }
+      if (r > 0) {
+        lines.push({ session_item_id: it.session_item_id, qty: r, redeem: true });
+        summaryLines.push(`- ${r}x ${it.name} (tebus point)`);
+      }
+    }
+    const summary = summaryLines.join("\n");
 
     startTransition(async () => {
       // Dipanggil dari browser supaya database tahu siapa yang log masuk
@@ -183,7 +279,14 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
         order_no: string;
         total: number;
       };
-      setResult({ orderId: row.order_id, orderNo: row.order_no, total: Number(row.total), summary });
+      setResult({
+        orderId: row.order_id,
+        orderNo: row.order_no,
+        total: Number(row.total),
+        pointsUsed,
+        summary,
+      });
+      refreshPoints();
       go("done");
     });
   }
@@ -195,6 +298,7 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
         orderId={result.orderId}
         orderNo={result.orderNo}
         total={result.total}
+        pointsUsed={result.pointsUsed}
         payment={payment}
         name={name.trim()}
         summary={result.summary}
@@ -220,17 +324,32 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
         <section className="rounded-3xl bg-white p-5 shadow-sm">
           <p className="mb-3 text-sm font-semibold text-ink/60">Ringkasan</p>
           <ul className="space-y-2 text-sm">
-            {chosen.map((it) => (
-              <li key={it.session_item_id} className="flex justify-between gap-3">
-                <span>
-                  <span className="font-bold text-brand-dark">{qty[it.session_item_id]}×</span>{" "}
-                  {it.name}
-                </span>
-                <span className="font-medium">
-                  {rm(qty[it.session_item_id] * Number(it.price))}
-                </span>
-              </li>
-            ))}
+            {chosen.map((it) => {
+              const p = paidOf(it.session_item_id);
+              const r = redeemOf(it.session_item_id);
+              return (
+                <li key={it.session_item_id} className="space-y-1">
+                  {p > 0 && (
+                    <div className="flex justify-between gap-3">
+                      <span>
+                        <span className="font-bold text-brand-dark">{p}×</span> {it.name}
+                      </span>
+                      <span className="font-medium">{rm(p * Number(it.price))}</span>
+                    </div>
+                  )}
+                  {r > 0 && (
+                    <div className="flex justify-between gap-3">
+                      <span>
+                        <span className="font-bold text-amber-700">{r}×</span> {it.name} 🎁
+                      </span>
+                      <span className="font-medium text-amber-700">
+                        {r * (it.points_cost ?? 0)} point
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           <div className="mt-4 space-y-1.5 border-t border-dashed border-ink/15 pt-4 text-sm">
             <div className="flex justify-between text-ink/60">
@@ -243,11 +362,22 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
                 <span>{rm(deliveryFee)}</span>
               </div>
             )}
+            {pointsUsed > 0 && (
+              <div className="flex justify-between text-amber-700">
+                <span>Point digunakan</span>
+                <span>−{pointsUsed} point</span>
+              </div>
+            )}
             <div className="flex justify-between pt-1 text-base font-bold">
-              <span>Jumlah</span>
+              <span>Jumlah bayaran</span>
               <span>{rm(grandTotal)}</span>
             </div>
           </div>
+          {willEarn > 0 && (
+            <p className="mt-3 rounded-2xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              ⭐ Anda akan dapat <b>{willEarn} point</b> selepas bayaran disahkan.
+            </p>
+          )}
         </section>
 
         <section className="mt-6 space-y-5">
@@ -308,25 +438,31 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
             </label>
           )}
 
-          <div>
-            <Label>Cara bayar</Label>
-            <div className="grid grid-cols-2 gap-3">
-              <Choice
-                active={payment === "duitnow"}
-                onClick={() => setPayment("duitnow")}
-                icon="📱"
-                title="DuitNow QR"
-                sub="Imbas & bayar"
-              />
-              <Choice
-                active={payment === "cash"}
-                onClick={() => setPayment("cash")}
-                icon="💵"
-                title="Tunai"
-                sub="Bayar masa terima"
-              />
+          {noPayment ? (
+            <p className="rounded-2xl bg-amber-50 p-4 text-sm font-medium text-amber-900">
+              🎁 Tiada bayaran. Semua ditebus dengan point.
+            </p>
+          ) : (
+            <div>
+              <Label>Cara bayar</Label>
+              <div className="grid grid-cols-2 gap-3">
+                <Choice
+                  active={payment === "duitnow"}
+                  onClick={() => setPayment("duitnow")}
+                  icon="📱"
+                  title="DuitNow QR"
+                  sub="Imbas & bayar"
+                />
+                <Choice
+                  active={payment === "cash"}
+                  onClick={() => setPayment("cash")}
+                  icon="💵"
+                  title="Tunai"
+                  sub="Bayar masa terima"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <label className="block">
             <Label>Nota (pilihan)</Label>
@@ -347,7 +483,13 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
         )}
 
         <BottomBar
-          label={deliveryFee > 0 ? `${count} item · termasuk caj hantar` : `${count} item`}
+          label={
+            pointsUsed > 0
+              ? `${count} item · ${pointsUsed} point`
+              : deliveryFee > 0
+              ? `${count} item · termasuk caj hantar`
+              : `${count} item`
+          }
           total={grandTotal}
           button={pending ? "Menghantar..." : "Hantar Order"}
           onClick={submit}
@@ -376,6 +518,11 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
           {fee > 0 && (
             <span className="rounded-full bg-white/20 px-3 py-1.5">🛵 Hantar {rm(fee)}</span>
           )}
+          {redeemOn && (
+            <span className="rounded-full bg-amber-300 px-3 py-1.5 text-amber-900">
+              🎁 Hari tebus point!
+            </span>
+          )}
         </div>
       </section>
 
@@ -384,76 +531,86 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
         <span className="text-sm text-ink/50">{items.length} pilihan</span>
       </div>
 
+      {redeemOn && (
+        <p className="mb-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          🎁 Hari ini anda boleh tebus menu bertanda dengan point. Baki anda:{" "}
+          <b>{pointsLeft} point</b>.
+        </p>
+      )}
+
       <ul className="space-y-3">
         {items.map((it) => {
-          const q = qty[it.session_item_id] ?? 0;
+          const id = it.session_item_id;
+          const p = paidOf(id);
+          const r = redeemOf(id);
           const soldOut = it.remaining !== null && it.remaining <= 0;
-          const limit = Math.min(20, it.remaining ?? 20);
+          const room = limitOf(it) - p - r;
+          const cost = it.points_cost;
           return (
             <li
-              key={it.session_item_id}
-              className={`flex items-center gap-4 rounded-3xl bg-white p-3 pr-4 shadow-sm transition ${
-                q > 0 ? "ring-2 ring-brand/40" : ""
+              key={id}
+              className={`rounded-3xl bg-white p-3 pr-4 shadow-sm transition ${
+                p + r > 0 ? "ring-2 ring-brand/40" : ""
               } ${soldOut ? "opacity-60" : ""}`}
             >
-              {it.image_url ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={it.image_url}
-                  alt={it.name}
-                  className={`h-20 w-20 shrink-0 rounded-full object-cover shadow-md ${
-                    soldOut ? "grayscale" : ""
-                  }`}
-                />
-              ) : (
-                <div className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-brand-soft text-3xl">
-                  🍽️
-                </div>
-              )}
-
-              <div className="min-w-0 flex-1">
-                <p className="font-display text-lg font-bold leading-snug">{it.name}</p>
-                {it.description && (
-                  <p className="line-clamp-2 text-xs text-ink/50">{it.description}</p>
+              <div className="flex items-center gap-4">
+                {it.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={it.image_url}
+                    alt={it.name}
+                    className={`h-20 w-20 shrink-0 rounded-full object-cover shadow-md ${
+                      soldOut ? "grayscale" : ""
+                    }`}
+                  />
+                ) : (
+                  <div className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-brand-soft text-3xl">
+                    🍽️
+                  </div>
                 )}
-                <p className="mt-1 font-bold text-brand-dark">{rm(Number(it.price))}</p>
-                {it.remaining !== null && !soldOut && it.remaining <= 5 && (
-                  <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
-                    Tinggal {it.remaining} sahaja
+
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-lg font-bold leading-snug">{it.name}</p>
+                  {it.description && (
+                    <p className="line-clamp-2 text-xs text-ink/50">{it.description}</p>
+                  )}
+                  <p className="mt-1 font-bold text-brand-dark">{rm(Number(it.price))}</p>
+                  {it.remaining !== null && !soldOut && it.remaining <= 5 && (
+                    <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                      Tinggal {it.remaining} sahaja
+                    </span>
+                  )}
+                </div>
+
+                {soldOut ? (
+                  <span className="rounded-full bg-ink/5 px-3 py-1.5 text-xs font-bold text-ink/50">
+                    Habis
                   </span>
+                ) : (
+                  <Stepper
+                    value={p}
+                    onPlus={() => changePaid(it, 1)}
+                    onMinus={() => changePaid(it, -1)}
+                    canPlus={room > 0}
+                    label={it.name}
+                  />
                 )}
               </div>
 
-              {soldOut ? (
-                <span className="rounded-full bg-ink/5 px-3 py-1.5 text-xs font-bold text-ink/50">
-                  Habis
-                </span>
-              ) : q === 0 ? (
-                <button
-                  onClick={() => change(it.session_item_id, 1, limit)}
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-2xl text-white shadow-md shadow-brand/30 transition active:scale-90"
-                  aria-label={`Tambah ${it.name}`}
-                >
-                  +
-                </button>
-              ) : (
-                <div className="flex shrink-0 flex-col items-center rounded-full bg-brand-soft p-1">
-                  <button
-                    onClick={() => change(it.session_item_id, 1, limit)}
-                    disabled={q >= limit}
-                    className="grid h-9 w-9 place-items-center rounded-full bg-brand text-xl text-white transition active:scale-90 disabled:opacity-40"
-                    aria-label={`Tambah ${it.name}`}
-                  >
-                    +
-                  </button>
-                  <span className="py-1 text-base font-bold text-brand-dark">{q}</span>
-                  <button
-                    onClick={() => change(it.session_item_id, -1, limit)}
-                    className="grid h-9 w-9 place-items-center rounded-full bg-white text-xl text-brand-dark transition active:scale-90"
-                    aria-label={`Kurang ${it.name}`}
-                  >
-                    −
-                  </button>
+              {cost && !soldOut && (
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-amber-900">🎁 Tebus dengan point</p>
+                    <p className="text-xs text-amber-800/70">{cost} point setiap satu</p>
+                  </div>
+                  <Stepper
+                    value={r}
+                    onPlus={() => changeRedeem(it, 1)}
+                    onMinus={() => changeRedeem(it, -1)}
+                    canPlus={room > 0 && pointsLeft >= cost}
+                    label={`${it.name} dengan point`}
+                    tone="gold"
+                  />
                 </div>
               )}
             </li>
@@ -462,7 +619,13 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
       </ul>
 
       <BottomBar
-        label={count > 0 ? `${count} item dipilih` : "Pilih menu dulu"}
+        label={
+          count === 0
+            ? "Pilih menu dulu"
+            : pointsUsed > 0
+            ? `${count} item · ${pointsUsed} point`
+            : `${count} item dipilih`
+        }
         total={subtotal}
         button="Seterusnya →"
         onClick={() => go("details")}

@@ -22,6 +22,7 @@ type OrderRow = {
   order_items: {
     qty: number;
     unit_price: number;
+    points_used: number;
     session_items: { menu_items: { name: string } | null } | null;
   }[];
 };
@@ -66,7 +67,7 @@ export default function OrderList() {
     if (!id) return;
     const { data, error } = await supabase
       .from("orders")
-      .select("*, order_items(qty, unit_price, session_items(menu_items(name)))")
+      .select("*, order_items(qty, unit_price, points_used, session_items(menu_items(name)))")
       .eq("session_id", id)
       .order("order_no");
     if (error) {
@@ -208,8 +209,20 @@ export default function OrderList() {
                   <ul className="min-w-0 text-sm">
                     {o.order_items.map((it, i) => (
                       <li key={i}>
-                        <span className="font-bold text-brand-dark">{it.qty}×</span>{" "}
+                        <span
+                          className={`font-bold ${
+                            it.points_used > 0 ? "text-amber-700" : "text-brand-dark"
+                          }`}
+                        >
+                          {it.qty}×
+                        </span>{" "}
                         {it.session_items?.menu_items?.name ?? "Menu"}
+                        {it.points_used > 0 && (
+                          <span className="text-xs font-semibold text-amber-700">
+                            {" "}
+                            🎁 tebus {it.points_used} pt
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>

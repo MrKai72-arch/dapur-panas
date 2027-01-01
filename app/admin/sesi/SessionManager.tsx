@@ -12,8 +12,9 @@ type Session = {
   closes_at: string;
   status: "open" | "closed";
   delivery_fee: number;
+  allow_redeem: boolean;
 };
-type Pick = { checked: boolean; price: string; max: string };
+type Pick = { checked: boolean; price: string; max: string; points: string };
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleString("ms-MY", {
@@ -32,6 +33,7 @@ export default function SessionManager() {
   const [closesAt, setClosesAt] = useState("");
   const [deliveryFee, setDeliveryFee] = useState("2");
   const [openNow, setOpenNow] = useState(true);
+  const [allowRedeem, setAllowRedeem] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -54,7 +56,7 @@ export default function SessionManager() {
       const next = { ...prev };
       for (const it of m.data ?? []) {
         if (!next[it.id]) {
-          next[it.id] = { checked: false, price: String(it.price), max: "" };
+          next[it.id] = { checked: false, price: String(it.price), max: "", points: "" };
         }
       }
       return next;
@@ -99,7 +101,12 @@ export default function SessionManager() {
       if (isNaN(p) || p < 0) return setMsg(`Harga ${m.name} tidak sah.`);
       if (max && (!Number.isInteger(Number(max)) || Number(max) <= 0))
         return setMsg(`Had ${m.name} mesti nombor bulat lebih daripada 0.`);
+      const pts = picks[m.id].points;
+      if (allowRedeem && pts && (!Number.isInteger(Number(pts)) || Number(pts) <= 0))
+        return setMsg(`Harga point ${m.name} mesti nombor bulat lebih daripada 0.`);
     }
+    if (allowRedeem && !chosen.some((m) => picks[m.id].points))
+      return setMsg("Tebus point dihidupkan: isi harga point untuk sekurang-kurangnya satu menu.");
 
     // Masa dari borang ialah waktu Malaysia (UTC+8)
     const closesIso = new Date(closesAt + "+08:00").toISOString();
@@ -113,6 +120,7 @@ export default function SessionManager() {
         closes_at: closesIso,
         status: "closed",
         delivery_fee: Number(deliveryFee) || 0,
+        allow_redeem: allowRedeem,
       })
       .select("id")
       .single();
@@ -127,6 +135,7 @@ export default function SessionManager() {
       menu_item_id: m.id,
       price: Number(picks[m.id].price),
       max_qty: picks[m.id].max ? Number(picks[m.id].max) : null,
+      points_cost: allowRedeem && picks[m.id].points ? Number(picks[m.id].points) : null,
     }));
     const { error: e2 } = await supabase.from("session_items").insert(rows);
     if (e2) {
@@ -140,9 +149,11 @@ export default function SessionManager() {
     setTitle("");
     setOrderDate("");
     setClosesAt("");
+    setAllowRedeem(false);
     setPicks((prev) => {
       const next: Record<string, Pick> = {};
-      for (const m of menu) next[m.id] = { checked: false, price: String(m.price), max: "" };
+      for (const m of menu)
+        next[m.id] = { checked: false, price: String(m.price), max: "", points: "" };
       return { ...prev, ...next };
     });
     setBusy(false);
@@ -170,10 +181,11 @@ export default function SessionManager() {
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="mb-1">
+                    <div className="mb-1 flex flex-wrap gap-1">
                       {live && <Pill tone="green">● Dibuka</Pill>}
                       {s.status === "open" && expired && <Pill tone="amber">Tamat masa</Pill>}
                       {s.status === "closed" && <Pill tone="gray">Ditutup</Pill>}
+                      {s.allow_redeem && <Pill tone="amber">🎁 Tebus point</Pill>}
                     </div>
                     <p className="truncate font-semibold">{s.title}</p>
                     <p className="text-xs text-ink/50">Tutup {fmt(s.closes_at)}</p>
@@ -239,6 +251,26 @@ export default function SessionManager() {
             </label>
           </div>
 
+          <label
+            className={`flex items-start gap-3 rounded-3xl border-2 p-4 transition ${
+              allowRedeem ? "border-amber-400 bg-amber-50" : "border-transparent bg-white shadow-sm"
+            }`}
+          >
+            <input
+              type="checkbox"
+              className="mt-0.5 h-5 w-5 accent-amber-500"
+              checked={allowRedeem}
+              onChange={(e) => setAllowRedeem(e.target.checked)}
+            />
+            <span>
+              <span className="block font-semibold">🎁 Hari tebus point</span>
+              <span className="block text-xs text-ink/60">
+                Customer boleh tebus menu dengan point dalam sesi ini. Isi harga point pada menu
+                yang boleh ditebus.
+              </span>
+            </span>
+          </label>
+
           <div>
             <Label>Menu untuk sesi ini</Label>
             <div className="space-y-2">
@@ -285,6 +317,19 @@ export default function SessionManager() {
                             onChange={(e) => setPick(m.id, { max: e.target.value })}
                           />
                         </label>
+                        {allowRedeem && (
+                          <label className="col-span-2 text-xs font-semibold text-amber-800">
+                            🎁 Harga point (kosong = tak boleh tebus)
+                            <input
+                              type="number"
+                              min="1"
+                              placeholder="Contoh: 50"
+                              className={input + " mt-1"}
+                              value={p.points}
+                              onChange={(e) => setPick(m.id, { points: e.target.value })}
+                            />
+                          </label>
+                        )}
                       </div>
                     )}
                   </div>

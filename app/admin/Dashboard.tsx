@@ -127,6 +127,7 @@ export default function Dashboard() {
         {[
           { href: "/admin/sesi", icon: "📅", label: "Urus sesi order" },
           { href: "/admin/menu", icon: "🍽️", label: "Urus menu" },
+          { href: "/admin/pelanggan", icon: "⭐", label: "Pelanggan & point" },
         ].map((t) => (
           <Link
             key={t.href}

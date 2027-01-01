@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -8,16 +8,30 @@ import { supabase } from "@/lib/supabase";
 export type Profile = { id: string; full_name: string; phone: string };
 
 const ProfileContext = createContext<Profile | null>(null);
+const PointsContext = createContext<{ points: number; refreshPoints: () => void }>({
+  points: 0,
+  refreshPoints: () => {},
+});
 
 // Dapatkan profil customer yang sedang log masuk (nama & telefon)
 export function useProfile() {
   return useContext(ProfileContext);
 }
 
+// Baki point customer, dan fungsi untuk muat semula selepas order
+export function usePoints() {
+  return useContext(PointsContext);
+}
+
 export default function CustomerGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [points, setPoints] = useState(0);
+
+  const refreshPoints = useCallback(() => {
+    supabase.rpc("get_my_points").then(({ data }) => setPoints(Number(data ?? 0)));
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -39,6 +53,7 @@ export default function CustomerGuard({ children }: { children: React.ReactNode 
         .maybeSingle();
 
       if (active) setProfile((data as Profile) ?? { id: session.user.id, full_name: "", phone: "" });
+      refreshPoints();
     }
     check();
 
@@ -50,7 +65,7 @@ export default function CustomerGuard({ children }: { children: React.ReactNode 
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [router]);
+  }, [router, refreshPoints]);
 
   async function logout() {
     await supabase.auth.signOut();
@@ -69,6 +84,7 @@ export default function CustomerGuard({ children }: { children: React.ReactNode 
 
   return (
     <ProfileContext.Provider value={profile}>
+      <PointsContext.Provider value={{ points, refreshPoints }}>
       <header className="mb-5 flex items-center justify-between gap-3">
         <Link href="/" className="flex min-w-0 items-center gap-3">
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand text-xl shadow-md shadow-brand/30">
@@ -102,7 +118,18 @@ export default function CustomerGuard({ children }: { children: React.ReactNode 
         </div>
       </header>
 
+      <Link
+        href="/order-saya"
+        className="mb-5 flex items-center justify-between rounded-3xl bg-ink px-5 py-3.5 text-white shadow-md shadow-ink/20"
+      >
+        <span className="text-sm text-white/70">⭐ Point anda</span>
+        <span className="text-lg font-bold">
+          {points} <span className="text-sm font-medium text-white/60">point</span>
+        </span>
+      </Link>
+
       {children}
+      </PointsContext.Provider>
     </ProfileContext.Provider>
   );
 }
