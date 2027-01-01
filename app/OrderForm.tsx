@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { placeOrder } from "./actions";
+import { supabase } from "@/lib/supabase";
 import OrderDone from "./OrderDone";
+import { useProfile } from "./CustomerGuard";
 
 export type MenuItem = {
   session_id: string;
@@ -90,10 +91,12 @@ function BottomBar({
 }
 
 export default function OrderForm({ items }: { items: MenuItem[] }) {
+  const profile = useProfile();
   const [step, setStep] = useState<Step>("menu");
   const [qty, setQty] = useState<Record<string, number>>({});
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
+  // Nama & telefon diisi automatik daripada profil akaun
+  const [name, setName] = useState(profile?.full_name ?? "");
+  const [phone, setPhone] = useState(profile?.phone ?? "");
   const [fulfillment, setFulfillment] = useState<"pickup" | "delivery">("pickup");
   const [address, setAddress] = useState("");
   const [payment, setPayment] = useState<"duitnow" | "cash">("duitnow");
@@ -160,22 +163,28 @@ export default function OrderForm({ items }: { items: MenuItem[] }) {
     const summary = chosen.map((it) => `- ${qty[it.session_item_id]}x ${it.name}`).join("\n");
 
     startTransition(async () => {
-      const res = await placeOrder({
-        sessionId: first.session_id,
-        name: name.trim(),
-        phone: cleanPhone,
-        fulfillment,
-        address: address.trim(),
-        payment,
-        notes: notes.trim(),
-        items: lines,
+      // Dipanggil dari browser supaya database tahu siapa yang log masuk
+      const { data, error } = await supabase.rpc("place_order", {
+        p_session_id: first.session_id,
+        p_name: name.trim(),
+        p_phone: cleanPhone,
+        p_address: address.trim(),
+        p_fulfillment: fulfillment,
+        p_payment_method: payment,
+        p_notes: notes.trim(),
+        p_items: lines,
       });
-      if (res.ok) {
-        setResult({ orderId: res.orderId, orderNo: res.orderNo, total: res.total, summary });
-        go("done");
-      } else {
-        setError(res.message);
+      if (error) {
+        setError(error.message);
+        return;
       }
+      const row = (Array.isArray(data) ? data[0] : data) as {
+        order_id: string;
+        order_no: string;
+        total: number;
+      };
+      setResult({ orderId: row.order_id, orderNo: row.order_no, total: Number(row.total), summary });
+      go("done");
     });
   }
 

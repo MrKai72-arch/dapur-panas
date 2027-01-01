@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { supabase } from "@/lib/supabase";
 import OrderForm, { type MenuItem } from "./OrderForm";
+import CustomerGuard from "./CustomerGuard";
 
 function Empty({ icon, title, text }: { icon: string; title: string; text: string }) {
   return (
@@ -49,19 +50,11 @@ async function Menu() {
 export default function Home() {
   return (
     <main className="mx-auto min-h-dvh max-w-md px-4 pt-5">
-      <header className="mb-5 flex items-center gap-3">
-        <div className="grid h-11 w-11 place-items-center rounded-full bg-brand text-xl shadow-md shadow-brand/30">
-          🍳
-        </div>
-        <div>
-          <p className="font-display text-xl font-bold leading-none">Dapur Panas</p>
-          <p className="mt-1 text-xs text-ink/50">Sarapan rumah, order online</p>
-        </div>
-      </header>
-
-      <Suspense fallback={<MenuSkeleton />}>
-        <Menu />
-      </Suspense>
+      <CustomerGuard>
+        <Suspense fallback={<MenuSkeleton />}>
+          <Menu />
+        </Suspense>
+      </CustomerGuard>
     </main>
   );
 }
